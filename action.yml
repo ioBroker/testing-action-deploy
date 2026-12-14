@@ -63,10 +63,13 @@ runs:
       uses: actions/checkout@v7
 
     - name: Use Node.js ${{ inputs.node-version }}
-      uses: actions/setup-node@v6
+      uses: actions/setup-node@v7
       with:
         node-version: ${{ inputs.node-version }}
         cache: ${{ (inputs.package-cache != 'false' && inputs.package-cache != '') && inputs.package-cache || '' }}
+        # setup-node enables npm caching automatically if package.json declares npm as "packageManager".
+        # Make sure that package-cache: 'false' really disables caching.
+        package-manager-cache: ${{ inputs.package-cache != 'false' && inputs.package-cache != '' }}
 
     - name: Extract the version and commit body from the tag
       shell: bash
@@ -108,15 +111,21 @@ runs:
 
     - name: Publish package to npm
       shell: bash
+      env:
+        # Pass the token via environment instead of inlining it into the script
+        NPM_TOKEN: ${{ inputs.npm-token }}
       run: |
-        if [[ "${{ inputs.npm-token }}" == "" ]]; then
-          echo "using trusted installer ..."
-          # ensure that newest npm is installed - otherwise trusted installer does not work
+        if [[ -z "$NPM_TOKEN" ]]; then
+          echo "using trusted publishing (OIDC) ..."
+          if [[ -z "$ACTIONS_ID_TOKEN_REQUEST_URL" || -z "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" ]]; then
+            echo "::warning::No npm-token provided and no OIDC token available. Trusted publishing requires 'id-token: write' in the permissions of the deploy job and a trusted publisher configured for this package on npmjs.com."
+          fi
+          # Trusted publishing requires npm >= 11.5.1, Node.js 22 ships with npm 10
           npm install -g npm@11
           npm -v
         else
           echo "using npm-token ..."
-          npm config set //registry.npmjs.org/:_authToken=${{ inputs.npm-token }}
+          npm config set "//registry.npmjs.org/:_authToken=$NPM_TOKEN"
           npm whoami
         fi
         npm publish ${{ steps.extract_release.outputs.TAG }}
@@ -135,14 +144,18 @@ runs:
 
     - name: Create Sentry release
       shell: bash
+      env:
+        # Pass the token via environment instead of inlining it into the script
+        SENTRY_AUTH_TOKEN: ${{ inputs.sentry-token }}
       run: |
         if ! ${{ inputs.sentry }}; then
           echo "Sentry release disabled..."
           exit 0
         fi
 
-        if [[ "${{ inputs.sentry-token }}" == "false" ]] ; then
-          echo "::error::Required input sentry-token not provided!"
+        # An empty value means that the referenced secret (e.g. SENTRY_AUTH_TOKEN) does not exist
+        if [[ -z "$SENTRY_AUTH_TOKEN" || "$SENTRY_AUTH_TOKEN" == "false" ]] ; then
+          echo "::error::Required input sentry-token not provided or empty (is the secret defined in the repository?)!"
           exit 1
         fi
         if [[ "${{ inputs.sentry-project }}" == "false" ]] ; then
@@ -156,7 +169,6 @@ runs:
 
         npm i -g @sentry/cli@2.58.4
 
-        export SENTRY_AUTH_TOKEN=${{ inputs.sentry-token }}
         export SENTRY_URL=${{ inputs.sentry-url }}
         export SENTRY_ORG=${{ inputs.sentry-org }}
         export SENTRY_PROJECT=${{ inputs.sentry-project }}
