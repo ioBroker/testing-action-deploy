@@ -95,7 +95,11 @@ If no `npm-token` is provided and the job has no `id-token: write` permission, t
 
 ## Changelog
 
-### **WORK IN PROGRESS**
+### 1.6.1
+
+- (mcm1957) ignore rrors from sentry-cli and log them as warning only
+
+### 1.6.0
 - (GermanBluefox) Updated `actions/setup-node` to v7
 - (GermanBluefox) `package-cache: 'false'` now also disables the automatic caching of `actions/setup-node`
 - (GermanBluefox) `npm-token` and `sentry-token` are passed to the scripts as environment variables instead of being inlined
