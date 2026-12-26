@@ -173,15 +173,15 @@ runs:
         export SENTRY_ORG=${{ inputs.sentry-org }}
         export SENTRY_PROJECT=${{ inputs.sentry-project }}
         export SENTRY_VERSION=${{ inputs.sentry-version-prefix }}@${{ steps.extract_release.outputs.VERSION }}
-        sentry-cli releases new $SENTRY_VERSION
+        sentry-cli releases new $SENTRY_VERSION || echo "::warning::sentry-cli releases new failed"
 
         if ${{ inputs.sentry-github-integration }}; then
-          sentry-cli releases set-commits $SENTRY_VERSION --auto
+          sentry-cli releases set-commits $SENTRY_VERSION --auto || echo "::warning::sentry-cli releases set-commits failed"
         fi
 
         if [[ "${{ inputs.sentry-sourcemap-paths }}" != "false" ]] ; then
-          sentry-cli releases files $SENTRY_VERSION upload-sourcemaps ${{ inputs.sentry-sourcemap-paths }}
+          sentry-cli releases files $SENTRY_VERSION upload-sourcemaps ${{ inputs.sentry-sourcemap-paths }} || echo "::warning::sentry-cli upload-sourcemaps failed"
         fi
 
-        sentry-cli releases finalize $SENTRY_VERSION
+        sentry-cli releases finalize $SENTRY_VERSION || echo "::warning::sentry-cli releases finalize failed"
 
